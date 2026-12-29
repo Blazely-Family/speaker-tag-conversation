@@ -1,4 +1,7 @@
-pytest-homeassistant-custom-component
-habluetooth<9
-hassil
-home-assistant-intents
+# Test harness pinned to the Home Assistant version it was last run against.
+pytest-homeassistant-custom-component==0.13.375
+habluetooth==8.1.3
+# Needed to import the conversation component in tests.
+hassil==3.12.1
+home-assistant-intents==2026.10.6
+gazetteer-matcher==1.1.0
