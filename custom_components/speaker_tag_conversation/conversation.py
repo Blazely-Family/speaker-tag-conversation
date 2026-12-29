@@ -2,7 +2,8 @@
 
 Wiring only. For each message it runs the nodes in order:
   find_speaker -> tag_text -> rewrite_user_turn -> forward_to_agent
-and returns the target agent's answer. It has its own device.
+(wrapped by strip_reply_tag so the tag is never spoken back) and returns the
+target agent's answer. It has its own device.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from .const import DOMAIN
 from .nodes.find_speaker import find_speaker
 from .nodes.forward_to_agent import forward_to_agent
 from .nodes.rewrite_user_turn import rewrite_user_turn
+from .nodes.strip_reply_tag import ReplyTagFilter, clean_turn
 from .nodes.tag_text import tag_text
 from .settings import read_settings
 
@@ -71,4 +73,10 @@ class SpeakerTagAgent(conversation.ConversationEntity):
         speaker = find_speaker(self.hass, user_input.device_id, settings.speaker_sensors)
         text = tag_text(user_input.text, speaker)
         rewrite_user_turn(chat_log, user_input.text, text)
-        return await forward_to_agent(self.hass, user_input, chat_log, text, settings.target_agent)
+        if speaker is None:
+            return await forward_to_agent(self.hass, user_input, chat_log, text, settings.target_agent)
+        start = len(chat_log.content)
+        with ReplyTagFilter(chat_log):
+            result = await forward_to_agent(self.hass, user_input, chat_log, text, settings.target_agent)
+        clean_turn(chat_log, start, result)
+        return result

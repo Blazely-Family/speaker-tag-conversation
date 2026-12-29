@@ -17,7 +17,8 @@ from custom_components.speaker_tag_conversation.const import (
 class RecordingAgent(conversation.AbstractConversationAgent):
     """Stand-in target agent: remembers what it got and what the chat log held."""
 
-    def __init__(self) -> None:
+    def __init__(self, reply: str = "ok") -> None:
+        self.reply = reply
         self.texts: list[str] = []
         self.user_turns: list[list[str]] = []
 
@@ -29,11 +30,12 @@ class RecordingAgent(conversation.AbstractConversationAgent):
         self.texts.append(user_input.text)
         log = current_chat_log.get()
         self.user_turns.append([c.content for c in log.content if c.role == "user"])
+        self.assistant_turns = [c.content for c in log.content if c.role == "assistant"]
         log.async_add_assistant_content_without_tools(
-            conversation.AssistantContent(agent_id="test", content="ok")
+            conversation.AssistantContent(agent_id="test", content=self.reply)
         )
         response = intent.IntentResponse(language=user_input.language)
-        response.async_set_speech("ok")
+        response.async_set_speech(self.reply)
         return conversation.ConversationResult(response=response, conversation_id=user_input.conversation_id)
 
 
@@ -42,7 +44,7 @@ async def test_message_is_tagged_once(hass: HomeAssistant) -> None:
     assert await async_setup_component(hass, "conversation", {})
     target_entry = MockConfigEntry(domain="test")
     target_entry.add_to_hass(hass)
-    target = RecordingAgent()
+    target = RecordingAgent(reply="[Alex] ok")
     conversation.async_set_agent(hass, target_entry, target)
 
     device = dr.async_get(hass).async_get_or_create(
@@ -71,6 +73,7 @@ async def test_message_is_tagged_once(hass: HomeAssistant) -> None:
     result = await conversation.async_converse(
         hass, "what's on today", None, Context(), agent_id=agent_id, device_id=device.id
     )
+    # The stand-in copies the tag; the reply and history come back without it.
     assert result.response.speech["plain"]["speech"] == "ok"
     assert target.texts == ["[Alex] what's on today"]
     assert target.user_turns == [["[Alex] what's on today"]]
@@ -82,7 +85,10 @@ async def test_message_is_tagged_once(hass: HomeAssistant) -> None:
     )
     assert target.texts[-1] == "[Unrecognised speaker] and tomorrow"
     assert target.user_turns[-1] == ["[Alex] what's on today", "[Unrecognised speaker] and tomorrow"]
+    # The first reply was stored without the tag it copied.
+    assert target.assistant_turns == ["ok"]
 
     # No device (typed in the app): passed on unchanged.
     await conversation.async_converse(hass, "hi", None, Context(), agent_id=agent_id)
     assert target.texts[-1] == "hi"
+
