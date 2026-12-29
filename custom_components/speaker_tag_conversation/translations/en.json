@@ -7,11 +7,13 @@
         "data": {
           "name": "Name",
           "target_agent": "Agent to pass messages to",
-          "speaker_sensors": "Speaker sensors (one per voice device)"
+          "speaker_sensors": "Speaker sensors (one per voice device)",
+          "answer_script": "Answer script (optional)"
         },
         "data_description": {
           "target_agent": "The conversation agent that actually answers.",
-          "speaker_sensors": "Sensors whose state is the name of the person talking. Each must belong to the same device as its voice satellite."
+          "speaker_sensors": "Sensors whose state is the name of the person talking. Each must belong to the same device as its voice satellite.",
+          "answer_script": "Called when someone answers a question the agent asked first (for example from assist_satellite.start_conversation). It gets what they said and returns the line to say back, so the agent isn't asked. Leave empty to turn this off."
         }
       }
     }
@@ -22,11 +24,13 @@
         "title": "Speaker Tag",
         "data": {
           "target_agent": "Agent to pass messages to",
-          "speaker_sensors": "Speaker sensors (one per voice device)"
+          "speaker_sensors": "Speaker sensors (one per voice device)",
+          "answer_script": "Answer script (optional)"
         },
         "data_description": {
           "target_agent": "The conversation agent that actually answers.",
-          "speaker_sensors": "Sensors whose state is the name of the person talking. Each must belong to the same device as its voice satellite."
+          "speaker_sensors": "Sensors whose state is the name of the person talking. Each must belong to the same device as its voice satellite.",
+          "answer_script": "Called when someone answers a question the agent asked first (for example from assist_satellite.start_conversation). It gets what they said and returns the line to say back, so the agent isn't asked. Leave empty to turn this off."
         }
       }
     }

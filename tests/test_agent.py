@@ -92,3 +92,91 @@ async def test_message_is_tagged_once(hass: HomeAssistant) -> None:
     await conversation.async_converse(hass, "hi", None, Context(), agent_id=agent_id)
     assert target.texts[-1] == "hi"
 
+
+
+async def test_answer_to_assistant_question_goes_to_answer_script(hass: HomeAssistant) -> None:
+    """A conversation the assistant opened: the answer script's line is spoken and the target agent is skipped."""
+    from homeassistant.core import ServiceCall, SupportsResponse
+    from homeassistant.helpers import chat_session
+
+    from custom_components.speaker_tag_conversation.const import CONF_ANSWER_SCRIPT
+
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "conversation", {})
+    target_entry = MockConfigEntry(domain="test")
+    target_entry.add_to_hass(hass)
+    target = RecordingAgent(reply="Locking it now.")
+    conversation.async_set_agent(hass, target_entry, target)
+
+    seen: list[dict] = []
+
+    async def answer(call: ServiceCall):
+        seen.append(dict(call.data))
+        if call.data["text"] == "pass this one on":
+            return {"speech": ""}
+        if call.data["text"] == "later":
+            return {"speech": "How many minutes?", "keep_listening": True}
+        return {"speech": "Righto, I'll lock it now.", "keep_listening": False}
+
+    hass.services.async_register("script", "answer", answer, supports_response=SupportsResponse.OPTIONAL)
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Speaker Tag",
+        data={
+            "name": "Speaker Tag",
+            CONF_TARGET_AGENT: target_entry.entry_id,
+            CONF_SPEAKER_SENSORS: [],
+            CONF_ANSWER_SCRIPT: "script.answer",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    agent_id = er.async_get(hass).async_get_entity_id("conversation", DOMAIN, entry.entry_id)
+
+    # Ordinary chat: script not called, text unchanged.
+    await conversation.async_converse(hass, "what's the time", None, Context(), agent_id=agent_id)
+    assert seen == []
+    assert target.texts[-1] == "what's the time"
+
+    # The assistant speaks first (as start_conversation does), then the person answers.
+    with (
+        chat_session.async_get_chat_session(hass) as session,
+        conversation.async_get_chat_log(hass, session) as chat_log,
+    ):
+        chat_log.async_add_assistant_content_without_tools(
+            conversation.AssistantContent(agent_id=agent_id, content="The back door is open. Want me to lock it?")
+        )
+        conversation_id = session.conversation_id
+
+    calls_before = len(target.texts)
+    result = await conversation.async_converse(hass, "later", conversation_id, Context(), agent_id=agent_id)
+    assert seen and seen[0]["text"] == "later"
+    assert seen[0]["question"] == "The back door is open. Want me to lock it?"
+    assert result.response.speech["plain"]["speech"] == "How many minutes?"
+    assert result.continue_conversation is True
+    assert len(target.texts) == calls_before  # target agent not called
+
+    result = await conversation.async_converse(hass, "yes please", conversation_id, Context(), agent_id=agent_id)
+    assert seen[-1]["last_assistant"] == "How many minutes?"
+    assert result.response.speech["plain"]["speech"] == "Righto, I'll lock it now."
+    assert result.continue_conversation is False
+    assert len(target.texts) == calls_before
+
+    # Both turns are in the history, as if the assistant had answered itself.
+    with (
+        chat_session.async_get_chat_session(hass, conversation_id) as session,
+        conversation.async_get_chat_log(hass, session) as chat_log,
+    ):
+        lines = [(c.role, c.content) for c in chat_log.content if c.role in ("user", "assistant")]
+    assert lines[-4:] == [
+        ("user", "later"),
+        ("assistant", "How many minutes?"),
+        ("user", "yes please"),
+        ("assistant", "Righto, I'll lock it now."),
+    ]
+
+    # No speech from the script: the target agent answers as usual.
+    await conversation.async_converse(hass, "pass this one on", conversation_id, Context(), agent_id=agent_id)
+    assert target.texts[-1] == "pass this one on"
