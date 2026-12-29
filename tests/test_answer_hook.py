@@ -1,14 +1,15 @@
-"""answer_hook + add_note: answers to a question the assistant asked first go to the answer script."""
+"""answer_hook: answers to a question the assistant asked first go to the answer script."""
 
 from types import SimpleNamespace
 
 from homeassistant.components import conversation
 from homeassistant.core import Context, HomeAssistant, ServiceCall, SupportsResponse
 
-from custom_components.speaker_tag_conversation.nodes.add_note import add_note
 from custom_components.speaker_tag_conversation.nodes.answer_hook import (
+    HookReply,
     last_assistant_line,
     opening_question,
+    read_reply,
     run_answer_hook,
 )
 
@@ -66,16 +67,21 @@ def test_opening_question_only_when_assistant_spoke_first() -> None:
     assert last_assistant_line(log) == "How long?"
 
 
-def test_add_note() -> None:
-    assert add_note("[Alex] yes", None) == "[Alex] yes"
-    assert add_note("[Alex] yes", "Recorded as yes.") == "[Alex] yes\n(House note: Recorded as yes.)"
+def test_read_reply() -> None:
+    assert read_reply(None) is None
+    assert read_reply({"speech": "  "}) is None
+    assert read_reply({"speech": "Righto."}) == HookReply("Righto.", False)
+    assert read_reply({"speech": "How long?", "keep_listening": True}) == HookReply("How long?", True)
+    # Scripts often hand booleans back as text.
+    assert read_reply({"speech": "How long?", "keep_listening": "True"}) == HookReply("How long?", True)
+    assert read_reply({"speech": "Done.", "keep_listening": "false"}) == HookReply("Done.", False)
 
 
-async def test_hook_calls_script_and_returns_note(hass: HomeAssistant) -> None:
-    calls = _register(hass, {"note": "Recorded as yes. Confirm you'll lock it."})
+async def test_hook_calls_script_and_returns_reply(hass: HomeAssistant) -> None:
+    calls = _register(hass, {"speech": "Righto, I'll lock it.", "keep_listening": False})
     log = _log(_system(), _assistant(QUESTION), _user("yes please"))
-    note = await run_answer_hook(hass, log, "yes please", "Alex", _input(), "script.answer")
-    assert note == "Recorded as yes. Confirm you'll lock it."
+    reply = await run_answer_hook(hass, log, "yes please", "Alex", _input(), "script.answer")
+    assert reply == HookReply("Righto, I'll lock it.", False)
     assert calls == [
         {
             "text": "yes please",
@@ -90,22 +96,22 @@ async def test_hook_calls_script_and_returns_note(hass: HomeAssistant) -> None:
 
 
 async def test_hook_leaves_ordinary_chat_alone(hass: HomeAssistant) -> None:
-    calls = _register(hass, {"note": "should not be used"})
+    calls = _register(hass, {"speech": "should not be used"})
     log = _log(_system(), _user("what's the time"))
     assert await run_answer_hook(hass, log, "what's the time", None, _input(), "script.answer") is None
     assert calls == []
 
 
 async def test_hook_off_without_script(hass: HomeAssistant) -> None:
-    calls = _register(hass, {"note": "x"})
+    calls = _register(hass, {"speech": "x"})
     log = _log(_system(), _assistant(QUESTION), _user("yes"))
     assert await run_answer_hook(hass, log, "yes", None, _input(), None) is None
     assert calls == []
 
 
-async def test_hook_empty_note_or_failure_passes_through(hass: HomeAssistant) -> None:
+async def test_hook_empty_speech_or_failure_passes_through(hass: HomeAssistant) -> None:
     log = _log(_system(), _assistant(QUESTION), _user("yes"))
-    _register(hass, {"note": ""})
+    _register(hass, {"speech": ""})
     assert await run_answer_hook(hass, log, "yes", None, _input(), "script.answer") is None
     hass.services.async_remove("script", "answer")
     _register(hass, RuntimeError("boom"))

@@ -15,6 +15,3 @@ UNKNOWN_SPEAKER = "Unrecognised speaker"
 
 # How long the answer script may take before the message is passed on as is (seconds).
 ANSWER_HOOK_TIMEOUT = 6
-
-# How the answer script's note is added to the message for the assistant.
-NOTE_FORMAT = "{text}\n(House note: {note})"

@@ -58,13 +58,18 @@ script, which decides what it means and acts on it. The script is called with:
 | `last_assistant` | The assistant's latest line (for a follow-up such as "how long?") |
 | `device_id`, `satellite_id`, `conversation_id` | Where it came from |
 
-It should answer with a response such as `{"note": "Answer recorded as yes. Confirm you'll lock it."}`.
-The note is added to the message as `(House note: ...)`, so the assistant only
-has to say the outcome in its own words; tell it so in its instructions. No
-note (or an error, or no reply within 6 seconds) means the message goes on
-unchanged. Conversations the person started never reach the script.
+It should answer with a response such as
+`{"speech": "Righto, I'll lock it in a moment.", "keep_listening": false}`.
+That line is spoken straight back and written into the conversation history as
+the assistant's reply, so the target agent isn't called at all for that turn
+(one model call at most, made by your script). Set `keep_listening` to `true`
+when the line asks something back ("How many minutes?"), so the microphone
+stays open for the answer. No speech (or an error, or no reply within 6
+seconds) means the message goes on to the target agent as usual. Conversations
+the person started never reach the script.
 
-Example script:
+Example script (a fixed rule; a real one can ask an AI Task to judge the reply
+and word the line in one go):
 
 ```yaml
 alias: Answer hook
@@ -74,11 +79,16 @@ fields:
   question: {}
 sequence:
   - variables:
+      said_yes: "{{ text | lower is search('\\b(yes|yeah|sure)\\b') }}"
+  - action: script.record_my_answer   # your own script that acts on it
+    data:
+      answer: "{{ 'yes' if said_yes else 'no' }}"
+  - variables:
       result:
-        note: >-
-          {{ 'Answer recorded as yes. Confirm you will do it.'
-             if text | lower is search('\\b(yes|yeah|sure)\\b')
-             else 'Answer recorded as no. Confirm you will leave it.' }}
+        speech: >-
+          {{ 'Righto, I will do it now.' if said_yes
+             else 'No worries, I will leave it.' }}
+        keep_listening: false
   - stop: Done
     response_variable: result
 ```
@@ -92,9 +102,9 @@ Each file does one job. A message flows through the nodes in this order:
 | `conversation.py` | The agent entity and its device. Wires the nodes below in order. |
 | `nodes/find_speaker.py` | Finds the speaker sensor on the sending device and reads the name. |
 | `nodes/tag_text.py` | Puts `[Name]` in front of the text. |
-| `nodes/answer_hook.py` | In a conversation the assistant opened, passes the answer to the answer script and returns its note. |
-| `nodes/add_note.py` | Adds the note to the message as `(House note: ...)`. |
 | `nodes/rewrite_user_turn.py` | Swaps the raw words in the chat log for the tagged words, so the history holds one tagged message per turn. |
+| `nodes/answer_hook.py` | In a conversation the assistant opened, passes the answer to the answer script and returns its line (`speech`, `keep_listening`). |
+| `nodes/speak_reply.py` | Says the script's line: writes it into the history as the assistant's reply and returns it, keeping the mic open if asked. The target agent is skipped. |
 | `nodes/strip_reply_tag.py` | Wraps the forward step: if the assistant copies the tag (`[Alex] Sure...`), removes it from the live speech stream, the stored reply and the returned speech. |
 | `nodes/forward_to_agent.py` | Runs the target agent in the same conversation and returns its answer. |
 | `settings.py` | Reads the target agent, sensors and answer script from the config entry. |
