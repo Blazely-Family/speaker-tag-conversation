@@ -1,0 +1,34 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Speaker Tag",
+        "description": "Adds the speaker's name in front of each message, then passes it to another conversation agent.",
+        "data": {
+          "name": "Name",
+          "target_agent": "Agent to pass messages to",
+          "speaker_sensors": "Speaker sensors (one per voice device)"
+        },
+        "data_description": {
+          "target_agent": "The conversation agent that actually answers.",
+          "speaker_sensors": "Sensors whose state is the name of the person talking. Each must belong to the same device as its voice satellite."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Speaker Tag",
+        "data": {
+          "target_agent": "Agent to pass messages to",
+          "speaker_sensors": "Speaker sensors (one per voice device)"
+        },
+        "data_description": {
+          "target_agent": "The conversation agent that actually answers.",
+          "speaker_sensors": "Sensors whose state is the name of the person talking. Each must belong to the same device as its voice satellite."
+        }
+      }
+    }
+  }
+}

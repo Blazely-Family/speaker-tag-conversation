@@ -1,0 +1,4 @@
+pytest-homeassistant-custom-component
+habluetooth<9
+hassil
+home-assistant-intents

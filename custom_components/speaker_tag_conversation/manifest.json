@@ -1,0 +1,17 @@
+{
+  "domain": "speaker_tag_conversation",
+  "name": "Speaker Tag Conversation",
+  "codeowners": [
+    "@Blazely-Family"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "conversation"
+  ],
+  "documentation": "https://github.com/Blazely-Family/speaker-tag-conversation",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/Blazely-Family/speaker-tag-conversation/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
