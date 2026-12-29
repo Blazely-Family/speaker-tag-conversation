@@ -40,6 +40,49 @@ tag is `[Unrecognised speaker]`. Messages from devices without a speaker sensor
 
 Change the agent or sensors any time with **Configure**.
 
+## Answers to questions the assistant asks first (optional)
+
+Automations can have the assistant open a conversation with a question, using
+`assist_satellite.start_conversation` (for example "The back door is open. Want
+me to lock it?"). Counting on the model to call the right tool with the answer
+is fragile, so you can pick an **answer script** in Configure instead.
+
+In a conversation the assistant opened, every reply is first passed to that
+script, which decides what it means and acts on it. The script is called with:
+
+| Field | What it holds |
+| --- | --- |
+| `text` | What the person said (without the speaker tag) |
+| `speaker` | The recognised name, `""` if unrecognised (left out without a speaker sensor) |
+| `question` | The assistant's opening question |
+| `last_assistant` | The assistant's latest line (for a follow-up such as "how long?") |
+| `device_id`, `satellite_id`, `conversation_id` | Where it came from |
+
+It should answer with a response such as `{"note": "Answer recorded as yes. Confirm you'll lock it."}`.
+The note is added to the message as `(House note: ...)`, so the assistant only
+has to say the outcome in its own words; tell it so in its instructions. No
+note (or an error, or no reply within 6 seconds) means the message goes on
+unchanged. Conversations the person started never reach the script.
+
+Example script:
+
+```yaml
+alias: Answer hook
+mode: parallel
+fields:
+  text: {}
+  question: {}
+sequence:
+  - variables:
+      result:
+        note: >-
+          {{ 'Answer recorded as yes. Confirm you will do it.'
+             if text | lower is search('\\b(yes|yeah|sure)\\b')
+             else 'Answer recorded as no. Confirm you will leave it.' }}
+  - stop: Done
+    response_variable: result
+```
+
 ## Layout
 
 Each file does one job. A message flows through the nodes in this order:
@@ -49,10 +92,12 @@ Each file does one job. A message flows through the nodes in this order:
 | `conversation.py` | The agent entity and its device. Wires the nodes below in order. |
 | `nodes/find_speaker.py` | Finds the speaker sensor on the sending device and reads the name. |
 | `nodes/tag_text.py` | Puts `[Name]` in front of the text. |
+| `nodes/answer_hook.py` | In a conversation the assistant opened, passes the answer to the answer script and returns its note. |
+| `nodes/add_note.py` | Adds the note to the message as `(House note: ...)`. |
 | `nodes/rewrite_user_turn.py` | Swaps the raw words in the chat log for the tagged words, so the history holds one tagged message per turn. |
 | `nodes/strip_reply_tag.py` | Wraps the forward step: if the assistant copies the tag (`[Alex] Sure...`), removes it from the live speech stream, the stored reply and the returned speech. |
 | `nodes/forward_to_agent.py` | Runs the target agent in the same conversation and returns its answer. |
-| `settings.py` | Reads the target agent and sensors from the config entry. |
+| `settings.py` | Reads the target agent, sensors and answer script from the config entry. |
 | `config_flow.py` | Setup and Configure forms. |
 | `const.py` | Config keys and the tag wording. |
 

@@ -1,7 +1,8 @@
 """Conversation entity: the agent you pick in a voice pipeline.
 
 Wiring only. For each message it runs the nodes in order:
-  find_speaker -> tag_text -> rewrite_user_turn -> forward_to_agent
+  find_speaker -> tag_text -> answer_hook -> add_note -> rewrite_user_turn
+  -> forward_to_agent
 (wrapped by strip_reply_tag so the tag is never spoken back) and returns the
 target agent's answer. It has its own device.
 """
@@ -19,6 +20,8 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DOMAIN
+from .nodes.add_note import add_note
+from .nodes.answer_hook import run_answer_hook
 from .nodes.find_speaker import find_speaker
 from .nodes.forward_to_agent import forward_to_agent
 from .nodes.rewrite_user_turn import rewrite_user_turn
@@ -71,7 +74,10 @@ class SpeakerTagAgent(conversation.ConversationEntity):
         """Run the node pipeline for one message."""
         settings = read_settings(self._entry)
         speaker = find_speaker(self.hass, user_input.device_id, settings.speaker_sensors)
-        text = tag_text(user_input.text, speaker)
+        note = await run_answer_hook(
+            self.hass, chat_log, user_input.text, speaker, user_input, settings.answer_script
+        )
+        text = add_note(tag_text(user_input.text, speaker), note)
         rewrite_user_turn(chat_log, user_input.text, text)
         if speaker is None:
             return await forward_to_agent(self.hass, user_input, chat_log, text, settings.target_agent)
